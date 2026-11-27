@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { apiRequest } from '../api/client';
+import { io } from 'socket.io-client';
+import { apiRequest, getStoredToken, SOCKET_SERVER_URL } from '../api/client';
 import QuestionAnalyticsCard from '../components/QuestionAnalyticsCard';
 import ShareModal from '../components/ShareModal';
 import StatusBadge from '../components/StatusBadge';
@@ -12,6 +13,7 @@ export default function SurveyAnalyticsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [shareOpen, setShareOpen] = useState(false);
+  const [liveConnected, setLiveConnected] = useState(false);
 
   const loadAnalytics = useCallback(async () => {
     setLoading(true);
@@ -29,6 +31,37 @@ export default function SurveyAnalyticsPage() {
   useEffect(() => {
     loadAnalytics();
   }, [loadAnalytics]);
+
+  useEffect(() => {
+    const token = getStoredToken();
+    if (!token) return undefined;
+
+    const socket = io(SOCKET_SERVER_URL, {
+      auth: { token },
+      transports: ['websocket', 'polling'],
+    });
+
+    socket.on('connect', () => {
+      socket.emit('join:survey', id, (ack) => {
+        if (ack?.ok) setLiveConnected(true);
+      });
+    });
+
+    socket.on('disconnect', () => {
+      setLiveConnected(false);
+    });
+
+    socket.on('survey:analytics_updated', (updatedAnalytics) => {
+      if (updatedAnalytics?.survey?._id === id) {
+        setData(updatedAnalytics);
+      }
+    });
+
+    return () => {
+      socket.emit('leave:survey', id);
+      socket.disconnect();
+    };
+  }, [id]);
 
   function handleExportCsv() {
     if (!data) return;
@@ -83,6 +116,11 @@ export default function SurveyAnalyticsPage() {
         <div>
           <div className="row" style={{ marginBottom: '0.4rem' }}>
             <StatusBadge availability={survey.availability} />
+            {liveConnected && (
+              <span className="badge badge-open" title="Connected to Socket.IO live updates">
+                Live Socket.IO
+              </span>
+            )}
             <span className="hint mono">/s/{survey.shareSlug}</span>
           </div>
           <h1>{survey.title}</h1>

@@ -1,12 +1,7 @@
 const ACCESS_TOKEN_KEY = 'surveyhub_token';
 const REFRESH_TOKEN_KEY = 'surveyhub_refresh_token';
 
-const DEFAULT_PROD_BACKEND = import.meta.env.PROD
-  ? 'https://surveyhub-backend-9cvv.onrender.com'
-  : '';
-const RAW_BACKEND_URL = (import.meta.env.VITE_API_URL || DEFAULT_PROD_BACKEND)
-  .trim()
-  .replace(/\/+$/, '');
+const RAW_BACKEND_URL = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '');
 export const API_BASE_URL = RAW_BACKEND_URL ? `${RAW_BACKEND_URL}/api` : '/api';
 export const SOCKET_SERVER_URL = RAW_BACKEND_URL || '/';
 

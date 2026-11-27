@@ -1,29 +1,37 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { apiRequest, getStoredToken, setStoredToken } from '../api/client';
+import {
+  apiRequest,
+  getStoredRefreshToken,
+  getStoredToken,
+  setStoredTokens,
+} from '../api/client';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [token, setToken] = useState(() => getStoredToken());
-  const [loading, setLoading] = useState(Boolean(getStoredToken()));
+  const [loading, setLoading] = useState(
+    Boolean(getStoredToken() || getStoredRefreshToken())
+  );
 
   const clearSession = useCallback(() => {
-    setStoredToken(null);
+    setStoredTokens(null, null);
     setToken(null);
     setUser(null);
   }, []);
 
   const loadUser = useCallback(async () => {
     const activeToken = getStoredToken();
-    if (!activeToken) {
+    const activeRefresh = getStoredRefreshToken();
+    if (!activeToken && !activeRefresh) {
       setLoading(false);
       return;
     }
     try {
-      const data = await apiRequest('/auth/me', { token: activeToken });
+      const data = await apiRequest('/auth/me');
       setUser(data.user);
-      setToken(activeToken);
+      setToken(getStoredToken());
     } catch {
       clearSession();
     } finally {
@@ -41,8 +49,9 @@ export function AuthProvider({ children }) {
       body: { email, password },
       token: null,
     });
-    setStoredToken(data.token);
-    setToken(data.token);
+    const accessToken = data.accessToken || data.token;
+    setStoredTokens(accessToken, data.refreshToken);
+    setToken(accessToken);
     setUser(data.user);
     return data.user;
   }, []);
@@ -53,14 +62,27 @@ export function AuthProvider({ children }) {
       body: { name, email, password, role },
       token: null,
     });
-    setStoredToken(data.token);
-    setToken(data.token);
+    const accessToken = data.accessToken || data.token;
+    setStoredTokens(accessToken, data.refreshToken);
+    setToken(accessToken);
     setUser(data.user);
     return data.user;
   }, []);
 
-  const logout = useCallback(() => {
+  const logout = useCallback(async () => {
+    const refreshToken = getStoredRefreshToken();
     clearSession();
+    if (refreshToken) {
+      try {
+        await apiRequest('/auth/logout', {
+          method: 'POST',
+          body: { refreshToken },
+          token: null,
+        });
+      } catch {
+        // Ignore network errors during client logout
+      }
+    }
   }, [clearSession]);
 
   return (

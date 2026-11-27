@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { apiRequest } from '../api/client';
+import { io } from 'socket.io-client';
+import { apiRequest, getStoredToken, SOCKET_SERVER_URL } from '../api/client';
 import ConfirmDialog from '../components/ConfirmDialog';
 import ShareModal from '../components/ShareModal';
 import StatusBadge from '../components/StatusBadge';
@@ -31,6 +32,26 @@ export default function DashboardPage() {
   useEffect(() => {
     loadSurveys();
   }, [loadSurveys]);
+
+  useEffect(() => {
+    const token = getStoredToken();
+    if (!token) return undefined;
+
+    const socket = io(SOCKET_SERVER_URL, {
+      auth: { token },
+      transports: ['websocket', 'polling'],
+    });
+
+    socket.on('survey:response_count_updated', ({ surveyId, totalResponses }) => {
+      setSurveys((prev) =>
+        prev.map((s) => (s._id === surveyId ? { ...s, responseCount: totalResponses } : s))
+      );
+    });
+
+    return () => {
+      socket.disconnect();
+    };
+  }, []);
 
   async function handleConfirmDelete() {
     if (!deleteTarget) return;
